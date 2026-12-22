@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>扫地.exe · 顺手放这儿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;background:#141417;min-height:100vh;min-height:100dvh}
+canvas{width:min(100vw,56.25vh);width:min(100vw,56.25dvh);display:block;image-rendering:pixelated;touch-action:none;cursor:default;outline:none}
+</style>
+<style>body{background:#101126}a{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));font:bold 14px/1.2 system-ui,sans-serif;color:#101014;text-decoration:none;background:#fffef8;padding:7px 10px;border:2px solid;box-shadow:3px 3px #101014}a:active{transform:translate(2px,2px)}@media(max-height:550px){a{font-size:12px;top:2px;left:3px;padding:4px 6px}canvas{max-width:calc(100vw - 8px)}}</style><a href="./index.html">← 合集</a><canvas width="360" height="640" tabindex="0" aria-label="扫地.exe，按 1 或 2 选动作，按回车继续。"></canvas>
+<script>
+
+'use strict'
+const el=document.querySelector('canvas'), c=el.getContext('2d',{willReadFrequently:true})
+const K='#101014',W='#fffef8',B='#2045d7',G='#48484e'
+function rect(x,y,w,h,col=K){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)}
+function box(x,y,w,h,fg=K,bg=W){rect(x,y,w,h,fg);rect(x+1,y+1,w-2,h-2,bg)}
+function line(x,y,X,Y,col=K,w=1){
+ let n=Math.max(Math.abs(X-x),Math.abs(Y-y),1)
+ for(let i=0;i<=n;i++)rect(x+(X-x)*i/n,y+(Y-y)*i/n,w,w,col)
+}
+function poly(p,col=K){
+ const ys=p.map(i=>i[1])
+ for(let y=Math.min(...ys);y<Math.max(...ys);y++){
+  let xs=[]
+  for(let i=0;i<p.length;i++){
+   let [a,b]=p[i],[x,v]=p[(i+1)%p.length]
+   if((b<=y&&v>y)||(v<=y&&b>y))xs.push(Math.round(a+(y-b)*(x-a)/(v-b)))
+  }
+  xs.sort((a,b)=>a-b)
+  for(let j=0;j<xs.length;j+=2)rect(xs[j],y,xs[j+1]-xs[j],1,col)
+ }
+}
+const fontCanvas=document.createElement('canvas')
+fontCanvas.width=420;fontCanvas.height=42
+const t=fontCanvas.getContext('2d',{willReadFrequently:true}),labels=new Map()
+function text(s,x,y,size=14,align='center',col=K){
+ const k=s+size+col
+ if(!labels.has(k)){
+  t.clearRect(0,0,420,42);t.fillStyle=col
+  t.font=size+'px "SimSun","Songti SC","Noto Serif CJK SC",serif'
+  t.textBaseline='middle';t.fillText(s,0,20)
+  const w=Math.ceil(t.measureText(s).width),a=t.getImageData(0,0,w,42)
+  for(let i=3;i<a.data.length;i+=4)a.data[i]=a.data[i]>86?255:0
+  const tmp=document.createElement('canvas');tmp.width=w;tmp.height=42;tmp.getContext('2d').putImageData(a,0,0);labels.set(k,tmp)
+ }
+ const src=labels.get(k)
+ c.drawImage(src,Math.round(x-src.width*(align==='left'?0:align==='right'?1:.5)),y-20)
+}
+function stamp(rows,x,y,col=K,s=1){
+ rows.forEach((row,j)=>[...row].forEach((r,i)=>{if(r!==' ')rect(x+i*s,y+j*s,s,s,r==='.'?W:col)}))
+}
+
+const arrow=['#','##','#.#','#..#','#...#','#....#','#.....#','#......#','#.......#','#........#','#.........#','#......#####','#...#..#','#..# #..#','#.#  #..#','##    #..#','#     #..#','       ##']
+const {sin,cos,PI,round,floor,min,max,pow}=Math
+const clamp=(x)=>min(1,max(0,x)),mix=(a,b,u)=>a+(b-a)*u,step=(a,b,x)=>clamp((x-a)/(b-a)),smooth=u=>u*u*(3-2*u),e=(x,a,b)=>smooth(step(a,b,x))
+
+const blue2='#132887',ice='#98b7ff',gray='#ced0cf'
+const bm=new Map()
+function layer(x,y,sx,sy,fn,a=0){c.save();c.translate(round(x),round(y));if(a)c.rotate(a);c.scale(sx,sy);fn();c.restore()}
+function circle(x,y,r,col){for(let j=-r;j<=r;j++){const w=round(Math.sqrt(r*r-j*j));rect(x-w,y+j,2*w+1,1,col)}}
+function bold(txt,x,y,sz,col=K,width=340){
+ const key=[txt,sz,col,width].join('|')
+ if(!bm.has(key)){
+  let cv=document.createElement('canvas');cv.width=750;cv.height=110
+  let a=cv.getContext('2d',{willReadFrequently:true})
+  a.fillStyle=col;a.font='700 '+sz+'px "Microsoft YaHei",sans-serif';a.textBaseline='middle';a.textAlign='center'
+  a.fillText(txt,375,52)
+  const w=Math.ceil(a.measureText(txt).width)+4
+  const im=a.getImageData(0,0,750,110)
+  for(let i=3;i<im.data.length;i+=4)im.data[i]=im.data[i]>135?255:0
+  a.putImageData(im,0,0);bm.set(key,[cv,w])
+ }
+ let [cv,w]=bm.get(key),dw=min(width,w)
+ c.drawImage(cv,round((750-w)/2),0,w,110,round(x-dw/2),round(y-53),dw,110)
+}
+const bg=document.createElement('canvas');bg.width=360;bg.height=640
+rect(0,0,360,640,B)
+for(let j=0;j<640;j+=2)for(let i=j%4;i<360;i+=4)rect(i,j,1,1,'#5979ed')
+bg.getContext('2d').drawImage(el,0,0)
+function bitmap(fn,x=0,y=0,w=360,h=480){
+ c.clearRect(0,0,360,640);fn()
+ const a=document.createElement('canvas');a.width=w;a.height=h;a.getContext('2d').drawImage(el,-x,-y);return a
+}
+
+function desk(){c.drawImage(bg,0,0)}
+function card(x,y,w,h,title){
+ rect(x+5,y+5,w,h);box(x,y,w,h);box(x+1,y+1,w-2,h-2)
+ for(let j=0;j<7;j++)rect(x+5,y+6+j*2,w-10,1)
+ rect(x+8,y+4,18,17,W);box(x+10,y+5,14,14)
+ const len=title.length*16+20
+ rect(x+(w-len)/2,y+4,len,17,W);text(title,x+w/2,y+13,16);rect(x+1,y+23,w-2,1)
+}
+function ptr(x,y,press=0,s=2){
+ const u=s*(1-.16*press)
+ layer(x,y,u,u,()=>{
+ for(let j=0;j<arrow.length;j++)for(let i=0;i<arrow[j].length;i++)if(arrow[j][i]!=' ')rect(i-1,j-1,3,3,W)
+ stamp(arrow,0,0)})
+}
+function btn(label,x,y,w,click=false){
+ rect(x-w/2+3,y-15,w,35)
+ let k=click?3:0
+ box(x-w/2+k,y-18+k,w,35);box(x-w/2+k+1,y-17+k,w-2,33,K,click?K:W)
+ text(label,x+k,y+k,18,'center',click?W:K)
+}
+function tag(label,x,y,col=B,fg=W){
+ let w=label.length*16+14
+ rect(x-w/2,y-12,w,24,col);text(label,x,y+1,16,'center',fg)
+}
+function star(x,y,r,col=W){
+ if(r<=0)return
+ for(let j=0;j<=r;j++){let d=round(r*(1-j/r)**3);rect(x-d,y+j,d*2+1,1,col);rect(x-d,y-j,d*2+1,1,col)}
+}
+function call(out,y,label,w=178){
+ rect(180-w/2+3,y+3,w,26);box(180-w/2,y,w,26,K,out);text(label,180,y+14,16,'center',out===W?K:W)
+}
+
+function shape(a,col,w=2,outline=K){
+ poly(a,col);if(!w)return
+ a.forEach(([x,y],i)=>line(x,y,...a[(i+1)%a.length],outline,w))
+}
+function oval(x,y,w,h,color){
+ for(let j=-h;j<=h;j++){let u=round(w*Math.sqrt(1-(j/h)**2));rect(x-u,y+j,2*u+1,1,color)}
+}
+function h1(str,sz=38,y=100){bold(str,180,y,sz,W,324)}
+function space(title='临时存放'){
+ desk();card(15,149,326,325,title)
+}
+function chip(str,y=532){
+ const w=22+str.length*16
+ rect(180-w/2,y-13,w,26,B);text(str,180,y+1,16,'center',W)
+}
+
+
+// Timing and staging test. Our unit is a pixel on the virtual desktop.
+const ink='#182332',rim='#00737c',sea='#09a999',mint='#64ead0',sh='#088892'
+function pan(y,force=0){
+ layer(180,y,1,1,()=>{
+ shape([[-116,4],[-98,-73],[-73,-88],[92,-88],[114,-63],[127,5]],'#ccc0ab',0)
+ box(-13,-176,27,79,ink,rim);rect(-8,-176,14,76,sea);rect(-6,-176,3,74,mint)
+ shape([[-24,-88],[-19,-119],[18,-119],[24,-88]],sea,2,ink)
+ rect(-16,-117,27,4,mint)
+ shape([[-119,0],[-100,-82],[-90,-98],[-77,-103],[77,-103],[92,-96],[102,-82],[119,0]],mint,2,ink)
+ shape([[-113,-7],[-94,-80],[-84,-92],[-71,-96],[73,-96],[87,-90],[96,-79],[113,-7]],rim,1,ink)
+ shape([[-105,-7],[-84,-64],[-70,-74],[70,-74],[86,-63],[105,-7]],'#22c8ae',1,ink)
+ shape([[-104,-7],[-83,-64],[-70,-73],[70,-73],[86,-63],[97,-29],[73,-57],[-76,-57]],sea,0)
+ for(let s of [-1,1]){
+  line(s*95,-79,s*111,-9,s===1?'#015b61':'#34c7bb',2)
+  line(s*88,-69,s*75,-75,mint,2)
+  for(let i=1;i<=3;i++){
+   line(s*i*18,-49,s*i*21,-20,sh,3);line(s*i*18-1,-49,s*i*21-1,-20,mint,2)
+  }
+ }
+ // Last night's crumbs already in the pan
+ for(let i=0;i<83;i++){
+   const x=round(sin(i*31)*65*cos(83*i)),v=-62+round(8*sin(i*19)+9*cos(i*2))
+   rect(x,v,2+i%4,i%2+1,i%3?ink:'#fff1b3')
+ }
+ for(let i=-118;i<=118;i++){
+  let sag=round(7*force*(1-(i/118)**2))
+  rect(i,-10,1,11+sag,ink);rect(i,-9,1,4+sag,'#576272')
+  if(i<30)rect(i,-9,1,1,'#a3b8c1')
+ }
+ for(const [x,w] of [[-103,12],[-58,6],[9,18],[50,4],[52,18],[96,6]])line(x,-3,x+w,-4,'#65717c')
+ })
+}
+function brush(y,press){
+ layer(178,y,1,1,()=>{
+  shape([[-91,25],[-102,7],[111,11],[96,63],[52,78],[41,195],[12,195],[-6,77],[-82,72]],'#cfc3aa',0)
+  box(-3,62,24,135,ink,'#b62e27');rect(0,71,13,122,'#ff6842');rect(3,73,4,123,'#ffaf65')
+  for(let i=-18;i<=18;i++){
+    let a=i*4.5,b=i*(5.45+.36*press),t=round(4*sin(11*i)+4+3*sin(i*.4)+press*6)
+    shape([[a-4,51],[b-4,t+2],[b+3,t],[a+5,51]].map(([x,y])=>[round(x),y]),['#ffc341','#f3a523','#ffde73'][Math.abs(i)%3],1,'#59321c')
+    line(a-1,38,b-2,t+4,'#fff1a5',1)
+    if(i%4===0)line(b-2,t+13,b-8,t+1,'#8c4924')
+  }
+  shape([[-87,42],[87,42],[84,65],[77,70],[25,70],[17,83],[-5,83],[-15,70],[-79,70],[-87,64]],'#ad2428',2,ink)
+  rect(-84,44,169,17,'#ff512b');rect(-81,45,159,3,'#ffb36a');rect(-81,63,161,2,'#ee493a')
+  for(let i=-6;i<=6;i++){rect(i*12-3,53,5,4,'#ae2323');rect(i*12-3,53,2,4,'#ff8751')}
+  rect(-4,67,22,10,'#f94825');rect(-2,67,5,11,'#ffac68')
+ })
+}
+function crumbs(y,n){
+ for(let i=0;i<220-n*5;i++){
+   let x=round(181+sin(i*411)*77),v=y+round(sin(i*10)*cos(i*23)*5)
+   rect(x,v,2+i%3,i%2+1,['#18121d','#463132','#a98358','#716b61'][i%4])
+ }
+ for(let i=0;i<7;i++)rect(121+i*19,y+round(8*cos(i*7)),2,1,ink)
+}
+function tiles(y){
+ rect(15,173,325,299,'#fdf6df')
+ for(let i=-3;i<4;i++){
+  let yy=y-290+i*136
+  rect(15,yy,326,2,'#d9cda9');rect(15,yy+2,326,2,W)
+ }
+ rect(72,173,2,300,'#d9cda9');rect(74,173,2,300,W)
+ let sill=y-280
+ rect(15,100,330,Math.max(0,sill-100),'#e1ece7')
+ for(let j=0;j<6;j++){
+  let yy=sill-8-j*84
+  if(yy<170)break
+  rect(15,yy,330,2,'#aac8cc')
+  for(let x=24;x<350;x+=84){
+   rect(x,yy-84,2,92,'#aac8cc')
+   shape([[x,yy-8],[x+8,yy],[x,yy+8],[x-8,yy]],'#4c9299',0)
+  }
+ }
+ rect(15,sill,330,9,'#b5845b');rect(15,sill+2,330,3,'#e3bd8d')
+}
+const moves=[14,47,165,279,302,323,342,360,378]
+function sceneTime(f){
+ let back=f>=493&&f<527
+ let k=back?round(399*(1-e(f,493,526))):f>=527?0:f
+ let n=moves.filter(t=>k>=t).length,u=k-(moves[n-1]??-100)
+ let hold=n===3&&!back, travel=n?e(u,0,7):0,swing=n?e(u,6,12):0
+ let rel=n?e(u,hold?59:13,hold?69:18):0
+ let stepN=max(0,n-1)
+ let floorY=36*(stepN+(n?e(u,6,12):0))
+ let lip=315+round(floorY-36*(stepN+travel))
+ let press=back?0:e(f,144,157)-e(f,223,233)
+ let brushY=lip+69+round(36*travel-106*swing+70*rel-9*press*swing*(1-rel))
+ let grayY=lip+13+(swing>=1?0:Math.max(0,min(round(36*travel),brushY-6-lip-13)))
+ return {back,n,lip,press,brushY,grayY,floorY:315+round(floorY),flex:swing-rel}
+}
+function flake(x,y,angle,mag=1){
+ layer(x,y,mag,mag,()=>{
+  shape([[-9,0],[-6,-5],[1,-7],[8,-3],[7,3],[0,7],[-7,5]],'#f29c1b',1,'#4e230b')
+  shape([[-8,0],[-5,-5],[1,-6],[6,-3],[1,2],[-5,3]],'#ffde45',0)
+  rect(-4,-4,5,2,'#fffba2');rect(4,0,2,2,'#b7530e');rect(-4,2,2,2,'#b7530e')
+ },angle)
+}
+function yellow(f,s){
+ const {lip,grayY}=s
+ if(f<176){flake(143,grayY,-.3);return}
+ if(f<548){
+  let v=step(176,193,f),w=step(193,202,f),j=step(535,548,f)
+  let x=143+36*v+12*w+round(2*sin(j*PI*4)*j),y=lip+13-50*v-54*sin(v*PI)-10*sin(w*PI)
+  oval(x,lip+16-50*v,8-round(5*sin(v*PI)),2,'#235453')
+  flake(x,y,-.3+2*PI*v+.8*w+j*.28)
+  if(f>=193&&f<208)star(x+8,y-7,round(12*sin(PI*(f-193)/15)),W)
+  return
+ }
+ let v=step(548,570,f),w=step(570,580,f),t=step(580,586,f)
+ let x=191-32*v-12*w-4*t,y=lip-37+50*v-51*sin(PI*v)-17*sin(w*PI)-5*sin(t*PI)
+ oval(x,lip-35+50*v,8-round(6*sin(PI*v)),2,v<.68?'#235453':'#ab8b55')
+ flake(x,y,.78-v*PI*2-w*.86-t*.22,1+.21*sin(v*PI))
+}
+function floorScene(f,wipe=0){
+ let s=sceneTime(f),{n,lip,press,brushY,grayY,floorY,flex}=s
+ c.save();c.beginPath();c.rect(17,174,322,298);c.clip()
+ tiles(floorY)
+ layer(180,lip,1+.042*press,1-.105*press,()=>{c.translate(-180,0);pan(0,press)})
+ c.save();c.beginPath();c.rect(17+round(322*wipe),174,322,298);c.clip()
+ crumbs(grayY,n)
+ c.restore()
+ if(f<176 && wipe<.39)yellow(f,s)
+ brush(brushY,flex)
+ if(f>=176&&(f<548||wipe<.39))yellow(f,s)
+ if(press>.15){
+  for(let side of [-1,1])for(let i=-1;i<=1;i++){
+   let x=180+side*133
+   line(x,lip-12+10*i,x+side*round(14*press),lip-12+16*i,ink,2)
+  }
+ }
+ if(wipe>0&&wipe<1){
+   layer(-43+450*wipe,327,1,1,()=>{
+    shape([[-59,-45],[45,-45],[69,-21],[69,47],[-59,47]],'#d7d3c4',0)
+    shape([[-65,-50],[40,-50],[63,-27],[63,41],[-65,41]],W,2)
+    for(let j=-55;j<54;j+=6){rect(j,34,3,1,'#8cb2bb');if(j<36)rect(j,-43,3,1,'#8cb2bb')}
+    shape([[40,-50],[40,-28],[63,-28]],'#c5edf5',1)
+    line(-40,-25,14,-14,'#dbcdbd',1);line(-54,13,-20,8,'#dbcdbd',1)
+    if(wipe>.39&&(f<176||f>=548))flake(-42,16,.3)
+   },-.11)
+ }
+ c.restore()
+ return s
+}
+function meter(pct=99,y=512){
+ box(26,y-14,234,28);box(27,y-13,232,26)
+ let ok=pct===100
+ for(let j=0;j<22;j++)rect(31+j*10,y-9,8,18,ok?'#008362':B)
+ rect(251,y-9,ok?5:1,18,ok?'#008362':B)
+ bold(pct+'%',299,y,24,W)
+}
+function choices(l,r,click=0,y=518){
+ for(const [x,t,n] of [[98,l,1],[262,r,2]]){
+  let z=n===click?3:0
+  rect(x-70,y-21,146,49)
+  box(x-73+z,y-24+z,146,49);box(x-72+z,y-23+z,144,47,K,z?K:W)
+  bold(t,x+z,y+z,23,z?W:K)
+ }
+}
+function moved(){
+ rect(56,217,256,85);box(52,213,256,85);box(53,214,254,83)
+ rect(55,216,250,25,'#14268d');text('已移动 1 个项目',180,229,17,'center',W)
+ bold('客厅 → 厨房',180,269,30)
+}
+function frame(f,game=false){
+ const ask=f>=69&&f<145,popup=f>=406&&f<493,back=f>=493&&f<527,win=f>=193&&f<228
+ space('磁盘清理')
+ let h=ask?'换你，怎么扫？':popup?'移动完成':back?'正在撤销…':win?'扫进去了！':f>=228&&f<279?'……':f>=279&&f<406?'我还不信了':f>=602&&!game?'你那招叫啥？':'就差这一条'
+ h1(h,ask?36:40,f===-2?114:101)
+ let s=floorScene(f)
+ if(ask)choices('压紧簸箕','抽张纸',!game&&f>=138?1:0)
+ else if(popup){moved();choices('撤销','抽张纸',!game&&f>=485?1:0)}
+ else if(f>=602&&!game){
+  for(let i=0;i<3;i++){
+   let x=73+i*107
+   rect(x-46,497,100,48);box(x-50,493,100,48);box(x-49,494,98,46,K,i===2?'#ffe578':W)
+   if(i<2)bold(['压紧簸箕','抽张纸'][i],x,517,21)
+   else if((f-602)%26<15)rect(x-30,504,2,26)
+  }
+ }else meter(win?100:99)
+ if(f>=233&&f<254){
+  let v=sin(step(233,254,f)*PI)
+  for(let x of [79,283])line(x,325,x+(x<100?-1:1)*round(16*v),324,ink,3)
+ }
+ return s
+}
+
+
+let stage='start',busy=false,sound,cleanAt=69
+function tone(freq,duration=.12,level=.11,noise=false){
+ try{
+  sound??=new AudioContext()
+  if(sound.state==='suspended')sound.resume()
+  const t=sound.currentTime,g=sound.createGain()
+  let node
+  if(noise){
+   const buf=sound.createBuffer(1,Math.round(sound.sampleRate*duration),sound.sampleRate),a=buf.getChannelData(0)
+   let last=0
+   for(let i=0;i<a.length;i++){last=last*.65+(Math.random()-.5)*.6;a[i]=last}
+   node=sound.createBufferSource();node.buffer=buf
+  }else{node=sound.createOscillator();node.type='triangle';node.frequency.value=freq}
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(level,t+.012)
+  g.gain.exponentialRampToValueAtTime(.0001,t+duration)
+  node.connect(g);g.connect(sound.destination);node.start(t);node.stop(t+duration)
+ }catch{}
+}
+function animate(first,last,finish,paint=f=>frame(f,true),speed=1){
+ busy=true;el.dataset.scene='moving'
+ const t0=performance.now()
+ let prev=first-1
+ function loop(t){
+  let f=Math.max(first,Math.min(last,first+floor((t-t0)*.03*speed)))
+  if(f!==prev){
+   for(let t=prev+1;t<=f;t++){
+    if(moves.includes(t-6))tone(0,.27,.48,true)
+    if([157,232,526,570,580,586].includes(t))tone(t<570?186:t===570?963:730,.11,t===586?.05:.19)
+    if([69,193,197,406,409,548].includes(t))tone(t%2?825:1110,.23)
+    if([493,501,510,519].includes(t))tone(250+(525-t)*19,.17)
+   }
+   prev=f;paint(f)
+  }
+  if(f>=last){busy=false;stage=finish;draw()}else requestAnimationFrame(loop)
+ }
+ requestAnimationFrame(loop)
+}
+function clean(v){
+ space('磁盘清理');h1(v>=1?'一张纸的事。':'擦一下')
+ floorScene(cleanAt,v)
+ if(v===1){tag('已用 1 张纸',180,329);choices('再来一次','换个办法')}
+ else meter(99)
+}
+function draw(){
+ el.dataset.scene=stage
+ if(stage==='start'){
+  space('磁盘清理');h1('就差这一条');floorScene(0);meter(99)
+  rect(107,555,152,47);box(103,551,152,47);box(104,552,150,45);bold('扫一下',180,575,23)
+ }else if(stage==='ask')frame(90,true)
+ else if(stage==='again'){
+  space('磁盘清理');h1('还剩这一条');floorScene(260);choices('接着扫','抽张纸')
+ }else if(stage==='moved')frame(434,true)
+ else if(stage==='undone'){
+  space('磁盘清理');h1('连这粒也还我？',35);floorScene(625);choices('再来一次','抽张纸')
+ }else clean(1)
+}
+function wipe(at){
+ cleanAt=at;tone(0,.69,.33,true)
+ animate(700,736,'clean',t=>clean(e(t,700,736)))
+}
+function choose(n){
+ if(busy)return
+ tone(542)
+ if(stage==='start')animate(0,69,'ask',undefined,1.45)
+ else if(stage==='ask')n===1?animate(144,260,'again',undefined,1.24):wipe(70)
+ else if(stage==='again')n===1?animate(275,406,'moved',undefined,1.35):wipe(260)
+ else if(stage==='moved')n===1?animate(492,596,'undone'):wipe(405)
+ else if(stage==='undone'&&n===2)wipe(620)
+ else{stage=stage==='clean'&&n===2?'ask':'start';draw()}
+}
+function hit(ev){
+ if(busy)return 0
+ const b=el.getBoundingClientRect(),x=360*(ev.clientX-b.left)/b.width,y=640*(ev.clientY-b.top)/b.height
+ if(stage==='start')return y>154&&y<604?1:0
+ if(y>484&&y<554)return Math.abs(x-98)<78?1:Math.abs(x-262)<78?2:0
+ if(y>=190&&y<=466&&x>=30&&x<=330&&(stage==='ask'||stage==='again'))return 1
+ return 0
+}
+el.onpointermove=ev=>el.style.cursor=hit(ev)?'pointer':'default'
+el.onpointerdown=ev=>{let n=hit(ev);if(n)choose(n)}
+document.addEventListener('keydown',ev=>{
+ if(ev.repeat||ev.target.closest('a'))return
+ if(['Enter',' ','1','2'].includes(ev.key)){ev.preventDefault();choose(ev.key==='2'?2:1)}
+})
+draw()
+
+
+</script></html>

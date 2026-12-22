@@ -6,6 +6,7 @@
 
 | 文件 | 玩法 |
 | --- | --- |
+| [扫地.exe](https://coca-ice123.github.io/shunshou-games/dust.html) | 压紧簸箕，还是抽张纸？ |
 | [饼干盒.zip](https://coca-ice123.github.io/shunshou-games/cookies.html) | 晃一晃，解压看看 |
 | [胶带.lnk](https://coca-ice123.github.io/shunshou-games/tape.html) | 用 Ctrl + F 找胶带头 |
 | [椅子.tmp](https://coca-ice123.github.io/shunshou-games/chair.html) | 给穿过一次的衣服选个去处 |
